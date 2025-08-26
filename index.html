@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Work Schedule to Google Calendar</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+</head>
+<body>
+  <h1>Hey, you're pretty neat!</h1>
+  <h2>Paste your schedule below:</h2>
+  <textarea id="schedule" rows="15" cols="50" placeholder="Paste your schedule here"></textarea><br>
+  <button id="addBtn">Add to Google Calendar</button>
+
+  <p id="message"></p>
+
+  <script src="https://apis.google.com/js/api.js"></script>
+  <script>
+    const CLIENT_ID = '170595671555-qphp0ifhikjed0fenumf3mjmf68l8osv.apps.googleusercontent.com';
+    const SCOPES = 'https://www.googleapis.com/auth/calendar.events';
+
+    function parseSchedule(text) {
+      const lines = text.split('\n').map(l => l.trim()).filter(l => l);
+      const events = [];
+      for (let i = 0; i < lines.length; i++) {
+        const dateMatch = lines[i].match(/([A-Za-z]{3})\s*,?\s*([A-Za-z]{3})\s+(\d{1,2}),\s*(\d{4})/);
+        if (dateMatch) {
+          const dateStr = `${dateMatch[2]} ${dateMatch[3]}, ${dateMatch[4]}`;
+          let timeLine = null;
+          for (let j = 1; j <= 3 && i + j < lines.length; j++) {
+            if (lines[i + j].includes('-')) { timeLine = lines[i + j]; break; }
+          }
+          if (timeLine) {
+            const timesMatch = timeLine.match(/(\d{1,2}(:\d{2})?\s*[apAP][mM]?)[^\d\-]*-\s*(\d{1,2}(:\d{2})?\s*[apAP][mM]?)/);
+            if (timesMatch) {
+              const start = timesMatch[1].toUpperCase();
+              const end = timesMatch[3].toUpperCase();
+              events.push({date: dateStr, start, end});
+            }
+          }
+        }
+      }
+      return events;
+    }
+
+    function initClient() {
+      gapi.load('client:auth2', () => {
+        gapi.client.init({
+          clientId: CLIENT_ID,
+          discoveryDocs: ["https://www.googleapis.com/discovery/v1/apis/calendar/v3/rest"],
+          scope: SCOPES
+        });
+      });
+    }
+
+    async function addEvents() {
+      const events = parseSchedule(document.getElementById('schedule').value);
+      if (events.length === 0) { 
+        document.getElementById('message').innerText = "No events found."; 
+        return; 
+      }
+
+      await gapi.auth2.getAuthInstance().signIn();
+      let added = 0;
+
+      for (let e of events) {
+        const start = new Date(`${e.date} ${e.start}`);
+        const end = new Date(`${e.date} ${e.end}`);
+        try {
+          await gapi.client.calendar.events.insert({
+            calendarId: 'primary',
+            resource: {
+              summary: 'Work Shift',
+              start: { dateTime: start.toISOString() },
+              end: { dateTime: end.toISOString() }
+            }
+          });
+          added++;
+        } catch(err) {
+          console.log(err);
+        }
+      }
+
+      document.getElementById('message').innerText = `${added} events added! Reminder: You're pretty good looking.`;
+    }
+
+    document.getElementById('addBtn').onclick = addEvents;
+    initClient();
+  </script>
+</body>
+</html>
